@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
 <title>프롬프트 문법 마스터 가이드</title>
 <style>
   :root {
@@ -214,6 +216,16 @@
   .tag-c4 { background: rgba(187,102,136,0.18); color: var(--c4-light); }
 
 </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'tips';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
 

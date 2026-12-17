@@ -3,12 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
 <title>TAROT_GEN v1.0 — Tarot Card Generator</title>
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700;900&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@400;600;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link href="vendor/material-icons.css" rel="stylesheet">
+<link id="webFonts" href="vendor/tarot-fonts.css" rel="stylesheet" media="not all">
+<script src="vendor/html-to-image.min.js"></script>
+<script src="capture-fonts.js"></script>
+<script src="vendor/jszip.min.js"></script>
 <style>
 /* ============================================================
    루트 변수 - 사용자 우선 팔레트
@@ -1031,6 +1033,16 @@ body.single-slot .slot-nav-btn { display: none; }
 .cm-ghost:hover{opacity:1;color:var(--text-main)}
 .cm-btn:focus-visible{outline:2px solid var(--c2);outline-offset:2px}
 </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'tarot';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
 
@@ -2717,7 +2729,7 @@ function setPageTheme(theme) {
 /* ============================================================
    카드 렌더링 - classic 모드
 ============================================================ */
-function renderCard() {
+function renderCard(forExport = false) {
     const captureArea = document.getElementById('captureArea');
     const slot = getActiveSlot();
     const d = slot.data;
@@ -2749,7 +2761,7 @@ function renderCard() {
         }
     }
 
-    if (document.getElementById('inpZoom')) {
+    if (!forExport && document.getElementById('inpZoom')) {
         requestAnimationFrame(() => applyZoom());
     }
 }
@@ -2949,155 +2961,6 @@ function setFsLabel(icon, label) {
 }
 
 /* ============================================================
-   폰트 임베드 시스템 (v1.0g: PROFILE_BUILDER v2.0h 패턴 이식)
-   - 캡처 직전 document.fonts.load()로 폰트 로딩 보장
-   - Google Fonts CSS fetch → 폰트 파일 base64 변환 → CSS 치환
-   - 폰트별 캐시로 2번째 캡처부터 즉시 작동
-   - 병렬 fetch로 일괄 저장 속도 향상
-============================================================ */
-// TAROT_GEN이 카드 캡처에 사용하는 폰트들 (Material Icons는 카드에 안 쓰므로 제외)
-const CAPTURE_FONTS = [
-    'Cormorant Garamond',
-    'Cinzel',
-    'Cinzel Decorative',
-    'Noto Sans KR',
-    'Noto Serif KR',
-    'JetBrains Mono'
-];
-
-let _embeddedFontCSSByFont = {};   // 폰트별 캐시: { 'Noto Sans KR': '<base64화된 css>', ... }
-let _fontToLinkMapCache = null;     // 폰트명 → CSS link href 매핑 캐시
-
-// 캡처 직전: 모든 폰트의 명시적 로딩 보장 (FontFace API)
-async function preloadFontsForCapture() {
-    if (!document.fonts || !document.fonts.load) return;
-    const promises = [];
-    CAPTURE_FONTS.forEach(f => {
-        try { promises.push(document.fonts.load(`400 12px "${f}"`)); } catch(e){}
-        try { promises.push(document.fonts.load(`700 12px "${f}"`)); } catch(e){}
-    });
-    try {
-        await Promise.all(promises.map(p => p.catch(() => null)));
-        await document.fonts.ready;
-    } catch(e) {
-        console.warn('preloadFontsForCapture 일부 실패:', e);
-    }
-}
-
-// HTML <link> 태그에서 폰트명 → link href 매핑 생성 (1회 캐시)
-function buildFontToLinkMap() {
-    if (_fontToLinkMapCache) return _fontToLinkMapCache;
-    const map = {};
-    const links = [...document.querySelectorAll('link[href*="fonts.googleapis.com/css"]')]
-        .filter(l => !l.href.includes('icon?family=Material'));
-    links.forEach(link => {
-        try {
-            const url = new URL(link.href);
-            const families = url.searchParams.getAll('family');
-            families.forEach(f => {
-                const name = f.split(':')[0].replace(/\+/g, ' ').trim();
-                if (name) map[name] = link.href;
-            });
-        } catch(e) {
-            console.warn('link href 파싱 실패:', link.href);
-        }
-    });
-    _fontToLinkMapCache = map;
-    return map;
-}
-
-/* 지정한 폰트 리스트만 base64 임베드 CSS로 만들기
-   - fontList: Array 또는 Set
-   - onProgress(done, total, currentFont): 진척 콜백 (옵션) */
-async function getEmbeddedFontCSS(fontList, onProgress) {
-    if (!fontList) return '';
-    const fontsArr = Array.isArray(fontList) ? fontList : [...fontList];
-    if (fontsArr.length === 0) return '';
-
-    const linkMap = buildFontToLinkMap();
-
-    // 폰트 → link 그룹화 (한 link에 여러 폰트 있을 수 있어 중복 fetch 방지)
-    const linkToFonts = {};
-    fontsArr.forEach(f => {
-        const href = linkMap[f];
-        if (href) {
-            if (!linkToFonts[href]) linkToFonts[href] = [];
-            linkToFonts[href].push(f);
-        }
-    });
-
-    // 캐시 확인 — 폰트별 캐시에 있는 건 즉시, 없는 link만 fetch 대상
-    const cachedCSSChunks = [];
-    const uncachedLinks = {};
-    Object.entries(linkToFonts).forEach(([href, fonts]) => {
-        const allCached = fonts.every(f => _embeddedFontCSSByFont[f]);
-        if (allCached) {
-            const cached = _embeddedFontCSSByFont[fonts[0]];
-            if (cached && !cachedCSSChunks.includes(cached)) cachedCSSChunks.push(cached);
-        } else {
-            uncachedLinks[href] = fonts;
-        }
-    });
-
-    const uncachedEntries = Object.entries(uncachedLinks);
-    const totalSteps = uncachedEntries.length;
-    let doneSteps = 0;
-    if (onProgress) onProgress(0, totalSteps, fontsArr[0] || '');
-
-    // 미캐시 link들 병렬 fetch + 내부 woff2도 병렬화
-    const newCSSChunks = await Promise.all(uncachedEntries.map(async ([href, fonts]) => {
-        try {
-            const res = await fetch(href, { mode: 'cors' });
-            if (!res.ok) { doneSteps++; if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]); return ''; }
-            let css = await res.text();
-            const urlMatches = [...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)];
-            const uniqueUrls = [...new Set(urlMatches.map(m => m[1]))];
-            const urlToDataUrl = {};
-            await Promise.all(uniqueUrls.map(async fontUrl => {
-                try {
-                    const fr = await fetch(fontUrl, { mode: 'cors' });
-                    if (!fr.ok) return;
-                    const blob = await fr.blob();
-                    const dataUrl = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(reader.result);
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-                    urlToDataUrl[fontUrl] = dataUrl;
-                } catch(e) {
-                    console.warn('폰트 파일 fetch 실패:', fontUrl);
-                }
-            }));
-            Object.entries(urlToDataUrl).forEach(([fontUrl, dataUrl]) => {
-                css = css.split(fontUrl).join(dataUrl);
-            });
-            if (css.length > 1000) {
-                fonts.forEach(f => { _embeddedFontCSSByFont[f] = css; });
-            }
-            doneSteps++;
-            if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]);
-            return css;
-        } catch(e) {
-            console.warn('Google Fonts CSS fetch 실패:', href);
-            doneSteps++;
-            if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]);
-            return '';
-        }
-    }));
-
-    return [...cachedCSSChunks, ...newCSSChunks].filter(Boolean).join('\n');
-}
-
-// 페이지 로드 후 백그라운드에서 미리 prefetch (첫 캡처 시 캐시 hit)
-window.addEventListener('load', () => {
-    setTimeout(() => {
-        preloadFontsForCapture();
-        getEmbeddedFontCSS(CAPTURE_FONTS).catch(e => console.warn('백그라운드 폰트 prefetch 실패:', e));
-    }, 500);
-});
-
-/* ============================================================
    다운로드 (앞면 / 뒷면 / 양면)
 ============================================================ */
 async function _captureOneFace(slot, face /* 'front'|'back' */) {
@@ -3116,22 +2979,22 @@ async function _captureOneFace(slot, face /* 'front'|'back' */) {
         el.style.boxShadow = 'none';
     });
 
-    // v1.0g: 폰트 로딩 보장 + 임베드 CSS 준비 (캐시 hit 시 즉시)
-    await preloadFontsForCapture();
-    const fontEmbedCSS = await getEmbeddedFontCSS(CAPTURE_FONTS);
-
-    // 스타일 적용 대기
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-
     let blob;
     try {
+        // 일괄 저장에서도 프레임 대기 대신 앞면 이미지가 준비된 시점에 위치를 맞춘다.
+        const img = face === 'front' && container.querySelector('.tc-img-inner');
+        if (img) {
+            await img.decode();
+            applyImgTransform(slot.data, img);
+        }
+        const fontEmbedCSS = await captureFonts(container);
         blob = await htmlToImage.toBlob(container, {
             pixelRatio: 2,
             backgroundColor: null,   // 투명 PNG (카드 둥근 모서리 바깥은 투명)
             cacheBust: true,
             width: container.offsetWidth,
             height: container.offsetHeight,
-            fontEmbedCSS: fontEmbedCSS   // v1.0g: 폰트 인라인 임베드
+            fontEmbedCSS
         });
     } finally {
         // 복원
@@ -3213,15 +3076,6 @@ async function downloadAllZip() {
     const origIdx = activeSlotIdx;
     const prevTransform = captureArea.style.transform;
 
-    // v1.0g: 첫 폰트 prefetch는 캡처 직전이 아닌 여기서 미리 (진척 toast 분리)
-    try {
-        await getEmbeddedFontCSS(CAPTURE_FONTS, (done, total) => {
-            if (total > 0) toast(`폰트 준비 중 ${done}/${total}`);
-        });
-    } catch(e) {
-        console.warn('일괄 저장 전 폰트 prefetch 실패:', e);
-    }
-
     try {
         for (let i = 0; i < slots.length; i++) {
             toast(`저장 중 ${i+1}/${slots.length}`);
@@ -3229,10 +3083,8 @@ async function downloadAllZip() {
             const slot = slots[i];
             currentColors = { c1: slot.colors.c1, c2: slot.colors.c2 };
             cardThemeDark = slot.themeDark;
-            renderCard();
-            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            renderCard(true);
             captureArea.style.transform = 'scale(1)';
-            await new Promise(r => setTimeout(r, 50));
 
             const d = slot.data;
             const base = `${String(i+1).padStart(2,'0')}_${d.roman || 'X'}_${d.nameEn || 'card'}${d.reversed ? '_R' : ''}`

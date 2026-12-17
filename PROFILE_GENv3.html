@@ -3,12 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
 <title>Ultimate Profile Card Generator</title>
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Cinzel:wght@500;700;900&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link href="vendor/material-icons.css" rel="stylesheet">
+<link id="webFonts" href="vendor/profile-fonts.css" rel="stylesheet" media="not all">
+<script src="vendor/html-to-image.min.js"></script>
+<script src="capture-fonts.js"></script>
+<script src="vendor/jszip.min.js"></script>
 <style>
 /* ============================================================
    루트 변수 - 사용자 우선 팔레트
@@ -2131,6 +2133,16 @@ label { font-size: 12px; color: var(--text-sub); font-weight: 600; }
 .controls-wrapper::-webkit-scrollbar-thumb, .slot-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 .controls-wrapper::-webkit-scrollbar-thumb:hover, .slot-panel::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'profile';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
 
@@ -2832,6 +2844,10 @@ function renderSlotPanel() {
 
 function switchSlot(idx) {
     saveFormToSlot();
+    displaySlot(idx);
+}
+
+function displaySlot(idx) {
     activeSlotIdx = idx;
     const slot = slots[idx];
     currentMode = slot.mode;
@@ -4562,6 +4578,7 @@ async function captureSlot(slot) {
     let dataUrl = null;
     try {
         dataUrl = await window.htmlToImage.toPng(clone, {
+            fontEmbedCSS: await captureFonts(clone),
             pixelRatio: qualityScale,
             backgroundColor: transparent ? null : (slot.themeDark ? '#1a1a1f' : '#ffffff'),
             useCORS: true
@@ -4764,6 +4781,29 @@ function importData() {
     document.getElementById('importFile').click();
 }
 
+function validateProfileFile(obj) {
+    const idx = obj?.activeSlotIdx ?? 0;
+    if (!Array.isArray(obj?.slots) || !Number.isInteger(idx) || idx < 0 || idx >= obj.slots.length) {
+        throw new Error('프로필 슬롯이 없거나 선택 위치가 잘못되었습니다.');
+    }
+    for (const slot of obj.slots) {
+        const data = slot?.data;
+        if (!Object.hasOwn(MODE_LABELS, slot?.mode) || typeof data?.name !== 'string' ||
+            typeof slot.colors?.c1 !== 'string' || typeof slot.colors?.c2 !== 'string') {
+            throw new Error('템플릿형 프로필 저장 파일을 선택해 주세요.');
+        }
+        for (const [key, value] of Object.entries(defaultData(slot.mode))) {
+            if (Array.isArray(value) && data[key] != null && !Array.isArray(data[key])) {
+                throw new Error('목록 형식이 올바르지 않습니다.');
+            }
+        }
+        if (data.customSections?.some(sec => !sec || !Array.isArray(sec.items))) {
+            throw new Error('추가 항목 형식이 올바르지 않습니다.');
+        }
+    }
+    return idx;
+}
+
 function handleImportFile(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -4771,23 +4811,18 @@ function handleImportFile(e) {
     reader.onload = (ev) => {
         try {
             const obj = JSON.parse(ev.target.result);
-            if (obj.slots && Array.isArray(obj.slots)) {
+            const idx = validateProfileFile(obj);
+            saveFormToSlot();
+            const previous = slots, previousIdx = activeSlotIdx;
+            try {
                 slots = obj.slots;
-                activeSlotIdx = Math.min(obj.activeSlotIdx || 0, slots.length - 1);
-                const slot = getActiveSlot();
-                currentMode = slot.mode;
-                currentColors = { ...slot.colors };
-                document.querySelector(`input[name="mode"][value="${currentMode}"]`).checked = true;
-                syncColorInputs(1, currentColors.c1);
-                syncColorInputs(2, currentColors.c2);
-                renderSlotPanel();
-                renderForm();
-                renderCard();
-                updateMiniMode();
-                toast(`${slots.length}개 슬롯 불러옴`);
-            } else {
-                toast('잘못된 파일 형식');
+                displaySlot(idx);
+            } catch (err) {
+                slots = previous;
+                displaySlot(previousIdx);
+                throw err;
             }
+            toast(slots.length + '개 슬롯 불러옴');
         } catch (err) {
             toast('불러오기 실패: ' + err.message);
         }

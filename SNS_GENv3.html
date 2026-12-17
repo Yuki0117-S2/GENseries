@@ -3,15 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
     <title>Ultimate SNS generator</title>
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link href="vendor/material-icons.css" rel="stylesheet">
+    <script src="vendor/html-to-image.min.js"></script>
+    <script src="capture-fonts.js"></script>
+    <script src="vendor/jszip.min.js"></script>
     <style>
-        @font-face { font-family: 'Material Icons'; font-style: normal; font-weight: 400; src: local('Material Icons'), local('MaterialIcons-Regular'); }
-        @font-face { font-family: 'Material Icons Outlined'; font-style: normal; font-weight: 400; src: local('Material Icons Outlined'), local('MaterialIconsOutlined-Regular'); }
-
         :root {
             --bg-color: #0f0f0f; --text-main: #ffffff; --text-sub: #aaaaaa; --border-color: #333333;
             --accent-x: #f91880; --accent-yt: #ffffff; --accent-ig: #ff3040; --accent-cz: #00ffa3; --accent-ph: #ffa31a;
@@ -958,6 +957,16 @@
 .cm-ghost:hover{opacity:1;color:var(--text-main)}
 .cm-btn:focus-visible{outline:2px solid #DDAACC;outline-offset:2px}
     </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'sns';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body class="theme-dark">
 
@@ -2134,18 +2143,20 @@
     }
 
     let lastWasCamera = false;
-    function changeMode() {
+    let modeDefaultsTimer;
+    function changeMode(restoring = false) {
+        clearTimeout(modeDefaultsTimer);
         const newMode = document.querySelector('input[name="mode"]:checked').value;
         
-        if(currentMode) saveCurrentState();
+        if(currentMode && !restoring) saveCurrentState();
         const prevMode = currentMode;
         currentMode = newMode;
         loadState(currentMode);
 
         // 비카메라 모드 진입 시: 원본 비율 맞춤 자동 ON (이미지 잘림 방지)
         // 사용자가 OFF하고 싶으면 모드 진입 후 직접 토글 가능
-        if (newMode !== 'camera') {
-            setTimeout(() => {
+        if (!restoring && newMode !== 'camera') {
+            modeDefaultsTimer = setTimeout(() => {
                 const autoRatio = document.getElementById('chkAutoRatio');
                 if (autoRatio && !autoRatio.checked) {
                     autoRatio.checked = true;
@@ -2237,7 +2248,7 @@
             document.getElementById('btnRandomColor').classList.add('hidden');
             document.getElementById('livePositionCtrl').classList.add('hidden');
             defaultFontSize = 14;
-            document.getElementById('selMediaRatio').value = '1/1'; 
+            if (!restoring) document.getElementById('selMediaRatio').value = '1/1';
         }
         else if (currentMode === 'ph') {
             captureArea.classList.add('mode-auto-width-1000');
@@ -2267,7 +2278,7 @@
             // 필름 서브토글 표시 여부 동기화
             document.getElementById('camFilmSubGroup').classList.toggle('hidden', camState.type !== 'film');
             // 카메라 모드 첫 진입 시 이전 모드의 selMediaRatio 잔류 막고 카메라 종류에 맞는 기본값으로
-            setCameraSelMediaRatioDefault();
+            if (!restoring) setCameraSelMediaRatioDefault();
             activeListMode = '';
             defaultFontSize = 14;
             if (isVertical && document.getElementById('uiZoomSlider').value > 0.55) {
@@ -2276,7 +2287,7 @@
             updateCameraUI();
 
             // 카메라 모드 자동: 원본 비율 맞춤 OFF + 꽉 채우기(cover) + pan 모드 ON
-            setTimeout(() => {
+            if (!restoring) modeDefaultsTimer = setTimeout(() => {
                 const autoRatio = document.getElementById('chkAutoRatio');
                 if (autoRatio && autoRatio.checked) {
                     autoRatio.checked = false;
@@ -2290,6 +2301,7 @@
             }, 60);
         }
         
+        if (restoring) defaultFontSize = document.getElementById('inpTextSize').value;
         document.getElementById('inpTextSize').value = defaultFontSize;
         document.getElementById('numTextSize').value = defaultFontSize;
         
@@ -2710,6 +2722,10 @@
         
         const target = getActivePanTarget();
         if(target) target.style.backgroundImage = `url('${currentBgBase64}')`;
+        if (document.body.dataset.gen === 'sns') {
+            document.querySelector('.gs-empty-photo')?.classList.remove('gs-empty-photo');
+            if (target && currentBgBase64 === defaultBgBase64) target.classList.add('gs-empty-photo');
+        }
         document.querySelectorAll('.bg-profile-main').forEach(el => el.style.backgroundImage = `url('${globalProfileBase64}')`);
     }
 
@@ -3071,18 +3087,32 @@ ${jsonStr}
 
     function resetLiveChatPos() { setChatPosPreset('BR'); }
 
+    const presetFields = [
+        'inpStoryTotal', 'inpStoryCurrent', 'inpStoryTimeVal', 'selStoryTimeType',
+        'inpMeme', 'inpMemeY', 'inpMemeSize', 'selMemeStyle', 'inpReelsCommentCount',
+        'inpPhRatio', 'inpProgress', 'inpCamTime', 'inpCamInfo1', 'inpCamInfo2',
+        'inpCamInfo3', 'inpCamDate', 'inpCamModel'
+    ];
+
     function saveLocalPreset() {
         saveCurrentState();
         const saveData = {
             currentMode,
             currentBgBase64,
+            originalImgRatio,
+            camState,
             globalProfileBase64,
             platformDataState,
             dynamicData,
             uiSettings: {
+                fields: Object.fromEntries(presetFields.map(id => [id, document.getElementById(id).value])),
+                theme: document.querySelector('input[name="theme"]:checked').value,
                 zoom: document.getElementById('inpBgZoom').value,
                 ratioChk: document.getElementById('chkAutoRatio').checked,
                 ratioVal: document.getElementById('selMediaRatio').value,
+                customW: document.getElementById('inpCustomW').value,
+                customH: document.getElementById('inpCustomH').value,
+                textSize: document.getElementById('inpTextSize').value,
                 grad: document.getElementById('inpGradient').value,
                 gradOp: document.getElementById('inpGradOpacity').value,
                 verified: document.getElementById('chkVerified').checked,
@@ -3104,6 +3134,17 @@ ${jsonStr}
         try {
             const data = JSON.parse(saved);
             
+            if (!Object.hasOwn(platformDataState, data.currentMode) || !data.platformDataState?.[data.currentMode]) {
+                throw new Error('저장된 플랫폼 정보가 올바르지 않습니다.');
+            }
+            originalImgRatio = data.originalImgRatio ?? null;
+            if (data.camState) {
+                Object.assign(camState, data.camState);
+                document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === camState.mode));
+                document.querySelectorAll('[data-state]').forEach(b => b.classList.toggle('active', b.dataset.state === camState.shotState));
+                document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === camState.type));
+                document.querySelectorAll('[data-film]').forEach(b => b.classList.toggle('active', b.dataset.film === camState.filmType));
+            }
             currentBgBase64 = data.currentBgBase64;
             globalProfileBase64 = data.globalProfileBase64;
             Object.assign(platformDataState, data.platformDataState);
@@ -3112,6 +3153,23 @@ ${jsonStr}
             document.querySelector(`input[name="mode"][value="${data.currentMode}"]`).checked = true;
             
             if(data.uiSettings) {
+                const { customW, customH, textSize, fields, theme } = data.uiSettings;
+                if (theme === 'light' || theme === 'dark') {
+                    document.getElementById(theme).checked = true;
+                    document.body.className = 'theme-' + theme;
+                }
+                for (const id of presetFields) {
+                    if (fields?.[id] == null) continue;
+                    const input = document.getElementById(id);
+                    input.value = fields[id];
+                    if (input.type === 'range') {
+                        const number = document.getElementById('num' + id.slice(3));
+                        if (number) number.value = input.value;
+                    }
+                }
+                if (customW) document.getElementById('inpCustomW').value = customW;
+                if (customH) document.getElementById('inpCustomH').value = customH;
+                if (textSize) document.getElementById('inpTextSize').value = textSize;
                 document.getElementById('inpBgZoom').value = data.uiSettings.zoom;
                 document.getElementById('numBgZoom').value = data.uiSettings.zoom;
                 document.getElementById('chkAutoRatio').checked = data.uiSettings.ratioChk;
@@ -3131,7 +3189,8 @@ ${jsonStr}
                 }
             }
 
-            changeMode(); 
+            updateInfoScale();
+            changeMode(true);
             toast("📤 저장된 상태를 불러왔습니다");
         } catch(e) {
             showAlert("❌ 데이터를 불러오는 중 오류가 발생했습니다.");
@@ -3139,9 +3198,6 @@ ${jsonStr}
     }
 
     async function downloadImage() {
-        // 폰트 임베딩 완료 보장 (캡처 시 아이콘 누락 방지)
-        try { await preloadMaterialFonts(); } catch(e) {}
-
         const qualityScale = parseInt(document.getElementById('selQuality').value) || 2;
         const targetPan = getActivePanTarget();
         if(targetPan) targetPan.style.cursor = 'default';
@@ -3161,6 +3217,7 @@ ${jsonStr}
 
         try {
             const dataUrl = await window.htmlToImage.toPng(clone, {
+                fontEmbedCSS: await captureFonts(clone),
                 pixelRatio: qualityScale,
                 useCORS: true,
                 style: { transform: 'none' },
@@ -3409,6 +3466,7 @@ ${jsonStr}
     //          📱 미리보기 영역 크기에 맞춘 동적 자동 줌
     // ============================================================
     function applyMobileAutoZoom() {
+        if (window.genMobileFit) return window.genMobileFit();
         if (!window.matchMedia || !window.matchMedia('(max-width: 767px)').matches) return;
         // 레이아웃 안정화 후 계산 (주소창 변동/dvh 갱신 후 정확한 wrapper 크기로 fit)
         requestAnimationFrame(() => {
@@ -3430,6 +3488,7 @@ ${jsonStr}
 
     // 미리보기 영역에 캡처 영역 전체가 들어가도록 zoom 자동 계산 (PC/모바일 공용)
     function fitPreviewToWrapper() {
+        if (window.genMobileFit) return window.genMobileFit(true);
         const previewWrapper = document.querySelector('.preview-wrapper');
         if (!previewWrapper || !captureArea) return;
 
@@ -3459,6 +3518,10 @@ ${jsonStr}
     }
 
     function applyMobileDefaultsIfNeeded() {
+        if (!window.genMobileFit) {
+            if (matchMedia('(max-width: 767px)').matches && parseFloat(document.getElementById('uiZoomSlider').value) > 0.4) setUiZoom(0.35);
+            return;
+        }
         if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
             // 모바일 첫 로드 시 헤더 접어서 미리보기 영역 최대 확보
             const topToolbar = document.getElementById('topToolbar');
@@ -3589,8 +3652,6 @@ ${jsonStr}
     // 현재 captureArea를 PNG로 저장하는 헬퍼 (downloadImage와 동일 로직, 파일명만 받음)
     async function captureAndDownload(filename) {
         // 폰트 임베딩 완료 보장
-        try { await preloadMaterialFonts(); } catch(e) {}
-
         const qualityScale = parseInt(document.getElementById('selQuality').value) || 2;
         const targetPan = getActivePanTarget();
         if (targetPan) targetPan.style.cursor = 'default';
@@ -3608,6 +3669,7 @@ ${jsonStr}
 
         try {
             const dataUrl = await window.htmlToImage.toPng(clone, {
+                fontEmbedCSS: await captureFonts(clone),
                 pixelRatio: qualityScale,
                 useCORS: true,
                 style: { transform: 'none' },
@@ -3624,70 +3686,6 @@ ${jsonStr}
             if (targetPan && isPanMode) targetPan.style.cursor = 'grab';
         }
     }
-
-    // 모바일 환경에서 첫 로드 시 미리보기 줌 자동 조정 (832×1216 들어가도록)
-    function applyMobileDefaultsIfNeeded() {
-        if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
-            // 현재 zoom이 0.55 이상이면 0.3~0.35 정도로 낮춤 (모바일은 화면 작으니까)
-            const slider = document.getElementById('uiZoomSlider');
-            if (slider && parseFloat(slider.value) > 0.4) {
-                setUiZoom(0.35);
-            }
-        }
-    }
-    // 페이지 로드 + 리사이즈 시 적용
-    window.addEventListener('load', applyMobileDefaultsIfNeeded);
-    window.addEventListener('resize', () => setTimeout(updateUiZoom, 100));
-
-    // ============================================================
-    //   🔤 Material Icons 폰트 인라인 임베딩 (캡처 시 누락 방지)
-    // ============================================================
-    let materialFontReady = false;
-    let materialFontPromise = null;
-
-    async function preloadMaterialFonts() {
-        if (materialFontReady) return;
-        if (materialFontPromise) return materialFontPromise;
-
-        materialFontPromise = (async () => {
-            try {
-                const cssUrl = 'https://fonts.googleapis.com/icon?family=Material+Icons|Material+Icons+Outlined';
-                const cssRes = await fetch(cssUrl);
-                let cssText = await cssRes.text();
-
-                const urls = [...new Set([...cssText.matchAll(/url\((https?:\/\/[^)]+)\)/g)].map(m => m[1]))];
-                for (const u of urls) {
-                    try {
-                        const r = await fetch(u);
-                        const buf = await r.arrayBuffer();
-                        const arr = new Uint8Array(buf);
-                        let bin = '';
-                        const chunkSz = 32768;
-                        for (let i = 0; i < arr.length; i += chunkSz) {
-                            bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunkSz));
-                        }
-                        const base64 = btoa(bin);
-                        const mime = u.endsWith('.woff2') ? 'font/woff2' : (u.endsWith('.woff') ? 'font/woff' : 'font/ttf');
-                        cssText = cssText.split(u).join(`data:${mime};base64,${base64}`);
-                    } catch(e) {
-                        console.warn('[font] fetch failed:', u, e);
-                    }
-                }
-
-                const style = document.createElement('style');
-                style.id = 'embedded-material-fonts';
-                style.textContent = cssText;
-                document.head.appendChild(style);
-                materialFontReady = true;
-                console.log('[font] Material Icons embedded inline (', urls.length, 'files )');
-            } catch(e) {
-                console.warn('[font] preload failed:', e);
-            }
-        })();
-        return materialFontPromise;
-    }
-    // 페이지 로드 후 비동기로 폰트 임베드 시작 (다른 작업 막지 않음)
-    window.addEventListener('load', () => { setTimeout(preloadMaterialFonts, 500); });
 
     // ============================================================
     //                  배경 일괄 추출 시스템
@@ -3822,8 +3820,6 @@ ${jsonStr}
         if (batchProcessing || batchFiles.length === 0) return;
 
         // 폰트 임베딩 완료 보장 (캡처 시 아이콘 누락 방지)
-        try { await preloadMaterialFonts(); } catch(e) {}
-
         // 현재 배경 백업
         savedBgBeforeBatch = currentBgBase64;
         savedRatioBeforeBatch = originalImgRatio;
@@ -3911,6 +3907,7 @@ ${jsonStr}
                 let dataUrl;
                 try {
                     dataUrl = await window.htmlToImage.toPng(clone, {
+                        fontEmbedCSS: await captureFonts(clone),
                         pixelRatio: qualityScale,
                         useCORS: true,
                         style: { transform: 'none' },

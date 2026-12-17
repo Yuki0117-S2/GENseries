@@ -3,29 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
 <title>Profile Card Builder · 자유형 빌더 v2.0c</title>
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-<!-- 기존 폰트 -->
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Cinzel:wght@500;700;900&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 한국어 산세리프 -->
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=IBM+Plex+Sans+KR:wght@300;400;500;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 한국어 명조/세리프 -->
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 한국어 손글씨/장식 -->
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Gaegu:wght@300;400;700&family=Hi+Melody&family=Sunflower:wght@300;500;700&family=Stylish&family=Cute+Font&family=Single+Day&family=East+Sea+Dokdo&family=Yeon+Sung&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 한국어 모노 -->
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic+Coding:wght@400;700&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 영문 세리프 -->
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Fraunces:wght@400;700;900&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 영문 산세리프 -->
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700;900&family=Space+Grotesk:wght@400;500;700&family=Bebas+Neue&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 영문 손글씨 -->
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&display=swap" rel="stylesheet">
-<!-- v1.17 추가: 디스플레이/장식 -->
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&family=Russo+One&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link href="vendor/material-icons.css" rel="stylesheet">
+<link id="webFonts" href="vendor/builder-fonts.css" rel="stylesheet" media="not all">
+<script src="vendor/html-to-image.min.js"></script>
+<script src="capture-fonts.js"></script>
+<script src="vendor/jszip.min.js"></script>
 <!-- v2.0b: 외부 한국 손글씨 폰트 base64 임베드 (Google Fonts에 없는 폰트) -->
 <style id="embedded-fonts">
 @font-face {
@@ -951,6 +936,16 @@ input[type="range"] { width: 100%; accent-color: var(--c1); }
 .cm-ghost:hover{opacity:1;color:var(--text-main)}
 .cm-btn:focus-visible{outline:2px solid var(--c2);outline-offset:2px}
 </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'builder';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
 
@@ -1580,205 +1575,6 @@ function renderFontSelect(currentFont, propKey, setterFn) {
     }</select>`;
 }
 
-/* v1.17.1 핫픽스: 모든 Google Fonts를 백그라운드에서 강제 다운로드 트리거
-   (lazy load 때문에 캔버스에서 처음 사용되기 전엔 폰트 파일이 안 받아져서
-    PNG 저장 시 fallback 폰트로 캡처되는 문제 해결) */
-function forcePreloadAllFonts() {
-    const probe = document.createElement('div');
-    probe.id = 'font-preload-probe';
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;opacity:0;pointer-events:none;visibility:hidden;width:1px;height:1px;overflow:hidden;';
-    // 각 폰트별로 굵기 다양하게 트리거 (regular + bold)
-    DEFAULT_FONTS.forEach(f => {
-        [400, 700].forEach(wt => {
-            const span = document.createElement('span');
-            span.style.cssText = `font-family:'${f}', sans-serif;font-weight:${wt};font-size:12px;`;
-            span.textContent = '가A1';
-            probe.appendChild(span);
-        });
-    });
-    document.body.appendChild(probe);
-    // 30초 후 제거 (다운로드 트리거만 하면 그 후 캐시에서 가져옴)
-    setTimeout(() => { try { probe.remove(); } catch(e){} }, 30000);
-}
-
-/* 캡처 직전에 사용 중인 폰트(또는 전체)를 명시적으로 load() 호출해서 완료 대기 */
-async function preloadFontsForCapture() {
-    if (!document.fonts || !document.fonts.load) return;
-    // 안전하게 전체 폰트를 명시적으로 load 호출 (이미 받아진 건 즉시 resolve)
-    const promises = [];
-    DEFAULT_FONTS.forEach(f => {
-        // FontFace API는 폰트명에 따옴표 필요. 굵기는 400/700 둘 다.
-        try { promises.push(document.fonts.load(`400 12px "${f}"`)); } catch(e){}
-        try { promises.push(document.fonts.load(`700 12px "${f}"`)); } catch(e){}
-    });
-    try {
-        await Promise.all(promises.map(p => p.catch(() => null)));
-        // 마지막으로 ready 한 번 더 (전체 페이지 폰트 큐 비울 때까지)
-        await document.fonts.ready;
-    } catch(e) {
-        console.warn('preloadFontsForCapture 일부 실패:', e);
-    }
-}
-
-/* v1.17.3 폰트 임베드 최적화 (모바일 저장 속도 대폭 개선):
-   1. 캔버스에서 실제로 사용 중인 폰트만 스캔해서 그 폰트의 CSS만 base64화
-      (기존 v1.17.2는 36종 전부 처리 → fetch 양 7~10배 ↓)
-   2. woff2 fetch를 Promise.all 병렬화 (기존 순차 for-loop → 병렬)
-   3. 폰트별 캐시(_embeddedFontCSSByFont)로 두 번째 저장부터 즉시
-   4. onProgress 콜백으로 진척 toast 표시 → 사용자 피드백
-   효과: 모바일 저장 1분+ → 5~10초 예상 (실측 필요) */
-let _embeddedFontCSSByFont = {};   // { 'Noto Sans KR': 'base64화된 css 문자열', ... }
-let _fontToLinkMapCache = null;    // 폰트명 → 그 폰트가 포함된 Google Fonts CSS link href
-
-// HTML <link> 태그들에서 폰트명 → link href 매핑 생성 (1회만 계산 후 캐시)
-function buildFontToLinkMap() {
-    if (_fontToLinkMapCache) return _fontToLinkMapCache;
-    const map = {};
-    const links = [...document.querySelectorAll('link[href*="fonts.googleapis.com/css"]')]
-        .filter(l => !l.href.includes('icon?family=Material')); // Material Icons는 제외
-    links.forEach(link => {
-        try {
-            // ?family=Foo+Bar:wght@400&family=Baz&family=... 에서 family 파라미터 추출
-            const url = new URL(link.href);
-            const families = url.searchParams.getAll('family');
-            families.forEach(f => {
-                // "Noto+Sans+KR:wght@400;700" → "Noto Sans KR"
-                const name = f.split(':')[0].replace(/\+/g, ' ').trim();
-                if (name) map[name] = link.href;
-            });
-        } catch(e) {
-            console.warn('link href 파싱 실패:', link.href);
-        }
-    });
-    _fontToLinkMapCache = map;
-    return map;
-}
-
-// 슬롯 안에서 실제로 사용 중인 폰트 추출 (Set 반환)
-function getUsedFontsInSlot(slot) {
-    const fonts = new Set();
-    if (!slot || !slot.widgets) return fonts;
-    // 폰트가 들어있을 수 있는 props 키 후보들 (v1.17.3 시점 위젯들 기준)
-    const fontKeys = ['fontFamily', 'labelFontFamily', 'tierFontFamily', 'scoreFontFamily'];
-    slot.widgets.forEach(w => {
-        const p = w.props || {};
-        fontKeys.forEach(k => {
-            if (p[k] && typeof p[k] === 'string') fonts.add(p[k]);
-        });
-        // 특수 케이스: table 위젯의 valueMonospace=true 면 'JetBrains Mono'를 강제로 씀
-        if (w.type === 'table' && p.valueMonospace) fonts.add('JetBrains Mono');
-    });
-    // v2.0b: 관계도 연결선 라벨 폰트도 스캔
-    if (slot.connections) {
-        slot.connections.forEach(c => {
-            if (c.label && c.label.trim() && c.labelFontFamily && typeof c.labelFontFamily === 'string') {
-                fonts.add(c.labelFontFamily);
-            }
-        });
-    }
-    return fonts;
-}
-
-/* 지정한 폰트 리스트만 base64 임베드 CSS로 만들기
-   - fontList: Set 또는 Array (폰트명들)
-   - onProgress(done, total, currentFont) 콜백 옵션 */
-async function getEmbeddedFontCSS(fontList, onProgress) {
-    if (!fontList) return '';
-    const fontsArr = Array.isArray(fontList) ? fontList : [...fontList];
-    if (fontsArr.length === 0) return '';
-
-    const linkMap = buildFontToLinkMap();
-
-    // 폰트 → 그 폰트가 포함된 link href 그룹화 (한 link에 여러 폰트 있을 수 있어서 중복 fetch 방지)
-    const linkToFonts = {};
-    fontsArr.forEach(f => {
-        const href = linkMap[f];
-        if (href) {
-            if (!linkToFonts[href]) linkToFonts[href] = [];
-            linkToFonts[href].push(f);
-        }
-    });
-
-    // 캐시 확인 — 폰트별 캐시에 있는 건 즉시, 없는 link만 fetch 대상
-    const cachedCSSChunks = [];
-    const uncachedLinks = {};
-    Object.entries(linkToFonts).forEach(([href, fonts]) => {
-        const allCached = fonts.every(f => _embeddedFontCSSByFont[f]);
-        if (allCached) {
-            // 같은 link에 묶인 폰트들은 css가 같으니 첫 폰트의 캐시만 가져옴
-            const cached = _embeddedFontCSSByFont[fonts[0]];
-            if (cached && !cachedCSSChunks.includes(cached)) cachedCSSChunks.push(cached);
-        } else {
-            uncachedLinks[href] = fonts;
-        }
-    });
-
-    const uncachedEntries = Object.entries(uncachedLinks);
-    const totalSteps = uncachedEntries.length;
-    let doneSteps = 0;
-    if (onProgress) onProgress(0, totalSteps, fontsArr[0] || '');
-
-    // 미캐시 link들을 병렬로 fetch + 내부 woff2도 병렬화
-    const newCSSChunks = await Promise.all(uncachedEntries.map(async ([href, fonts]) => {
-        try {
-            const res = await fetch(href, { mode: 'cors' });
-            if (!res.ok) { doneSteps++; if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]); return ''; }
-            let css = await res.text();
-            // CSS 안의 폰트 파일 URL(fonts.gstatic.com) 추출 → 병렬 fetch + base64화
-            const urlMatches = [...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)];
-            const uniqueUrls = [...new Set(urlMatches.map(m => m[1]))];
-            const urlToDataUrl = {};
-            await Promise.all(uniqueUrls.map(async fontUrl => {
-                try {
-                    const fr = await fetch(fontUrl, { mode: 'cors' });
-                    if (!fr.ok) return;
-                    const blob = await fr.blob();
-                    const dataUrl = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(reader.result);
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-                    urlToDataUrl[fontUrl] = dataUrl;
-                } catch(e) {
-                    console.warn('폰트 파일 fetch 실패:', fontUrl);
-                }
-            }));
-            // 추출한 dataUrl로 치환 (split-join은 replaceAll 호환성 보완)
-            Object.entries(urlToDataUrl).forEach(([fontUrl, dataUrl]) => {
-                css = css.split(fontUrl).join(dataUrl);
-            });
-            // 의미있는 결과일 때만 폰트별 캐시 (같은 link에 묶인 폰트들 모두에 동일 css 매핑)
-            if (css.length > 1000) {
-                fonts.forEach(f => { _embeddedFontCSSByFont[f] = css; });
-            }
-            doneSteps++;
-            if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]);
-            return css;
-        } catch(e) {
-            console.warn('Google Fonts CSS fetch 실패:', href);
-            doneSteps++;
-            if (onProgress) onProgress(doneSteps, totalSteps, fonts[0]);
-            return '';
-        }
-    }));
-
-    let result = [...cachedCSSChunks, ...newCSSChunks].filter(Boolean).join('\n');
-
-    // v2.0b: 외부 임베드 폰트(base64 in <style id="embedded-fonts">)가 사용 중이면 그 CSS도 합치기
-    // (fontEmbedCSS 옵션이 전달되면 html-to-image의 자동 페이지 폰트 픽업이 비활성되는 케이스 대비)
-    const EMBEDDED_LOCAL_FONTS = ['Aa오늘하루토끼', 'Aa오늘하루토끼 미듐'];
-    const usingLocalFont = fontsArr.some(f => EMBEDDED_LOCAL_FONTS.includes(f));
-    if (usingLocalFont) {
-        const styleEl = document.getElementById('embedded-fonts');
-        if (styleEl && styleEl.textContent) {
-            result = styleEl.textContent + '\n' + result;
-        }
-    }
-    return result;
-}
-
 function newSlot(w = 460, h = 640) {
     return {
         name: '캔버스 ' + (slots.length + 1),
@@ -2327,9 +2123,6 @@ function init() {
     undoStack = [serializeState()];
     redoStack = [];
     updateUndoRedoButtons();
-    // v1.17.1: 페이지 로드 시 모든 폰트 백그라운드 다운로드 트리거 (저장 시 fallback 방지)
-    setTimeout(forcePreloadAllFonts, 100);
-    // v1.17.3: 사전 base64 빌드는 제거됨. 사용 폰트만 캡처 시점에 처리 → 그게 더 빠름.
 }
 
 function renderAll() {
@@ -7222,32 +7015,13 @@ async function captureSlot(slot) {
     const scale = parseInt(document.getElementById('qualityScale').value) || 2;
     let dataUrl = null;
     try {
-        // v1.17.1: Google Fonts 캡처 시 fallback 방지 — 모든 폰트를 명시적으로 load() 호출 후 대기
-        // (document.fonts.ready 만으로는 lazy load된 미사용 폰트가 안 받아져서 PNG에 누락됨)
-        await preloadFontsForCapture();
-        // v1.17.3: 슬롯에서 실제로 사용 중인 폰트만 스캔해서 그것만 base64 임베드 (속도 7~10배 ↑)
-        const usedFonts = getUsedFontsInSlot(slot);
-        let embeddedFontCSS = '';
-        try {
-            embeddedFontCSS = await getEmbeddedFontCSS(usedFonts, (done, total, current) => {
-                if (total > 0) {
-                    toast(`폰트 임베드 중 (${done}/${total})${current ? ' · ' + current : ''}`);
-                }
-            });
-        } catch(e) {
-            console.warn('fontEmbedCSS 생성 실패, 폴백 동작:', e);
-        }
-        // 폰트 임베드 시간 추가 확보용 짧은 대기 (html-to-image가 폰트 fetch 완료할 시간)
-        await new Promise(r => setTimeout(r, 80));
         const toPngOptions = {
             pixelRatio: scale,
             backgroundColor: transparent ? null : '#ffffff',
             useCORS: true,
             cacheBust: true   // 캐시/CORS로 인한 폰트 fetch 실패 우회
         };
-        if (embeddedFontCSS && embeddedFontCSS.length > 1000) {
-            toPngOptions.fontEmbedCSS = embeddedFontCSS;
-        }
+        toPngOptions.fontEmbedCSS = await captureFonts(clone);
         dataUrl = await window.htmlToImage.toPng(clone, toPngOptions);
     } catch (err) {
         console.error(err);
@@ -7327,6 +7101,43 @@ function importJSON() {
     document.getElementById('importFile').click();
 }
 
+function prepareBuilderFile(obj) {
+    const idx = obj?.activeSlotIdx ?? 0;
+    if (!Array.isArray(obj?.slots) || !Number.isInteger(idx) || idx < 0 || idx >= obj.slots.length) {
+        throw new Error('캔버스가 없거나 선택 위치가 잘못되었습니다.');
+    }
+    const types = new Set(['text','image','box','shape','divider','radar','bar',
+        'quote','table','tags','list','numlabel','rank','achieve']);
+    let nextWidget = 1, nextConn = 1;
+    for (const slot of obj.slots) {
+        const canvas = slot?.canvas;
+        if (![canvas?.width, canvas?.height].every(n => Number.isFinite(n) && n > 0) ||
+            !Array.isArray(slot.widgets) || !Array.isArray(slot.connections ?? [])) {
+            throw new Error('자유형 빌더 저장 파일을 선택해 주세요.');
+        }
+        const ids = new Set();
+        for (const w of slot.widgets) {
+            if (!types.has(w?.type) || !w.id || ids.has(w.id) || !w.props ||
+                typeof w.props !== 'object' || Array.isArray(w.props) ||
+                ![w.x, w.y, w.w, w.h].every(Number.isFinite)) {
+                throw new Error('위젯 정보가 올바르지 않습니다.');
+            }
+            ids.add(w.id);
+            if (/^w\d+$/.test(w.id)) nextWidget = Math.max(nextWidget, Number(w.id.slice(1)) + 1);
+        }
+        for (const c of slot.connections ?? []) {
+            if (!c?.id || !ids.has(c.from) || !ids.has(c.to)) throw new Error('연결선 정보가 올바르지 않습니다.');
+            if (/^c\d+$/.test(c.id)) nextConn = Math.max(nextConn, Number(c.id.slice(1)) + 1);
+        }
+        ensureSlotConnFields(slot);
+    }
+    return {
+        idx,
+        nextWidget: Math.max(nextWidget, Number.isSafeInteger(obj.widgetIdCounter) ? obj.widgetIdCounter : 1),
+        nextConn: Math.max(nextConn, Number.isSafeInteger(obj.connIdCounter) ? obj.connIdCounter : 1)
+    };
+}
+
 function handleImport(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -7334,36 +7145,30 @@ function handleImport(e) {
     reader.onload = (ev) => {
         try {
             const obj = JSON.parse(ev.target.result);
-            if (obj.slots && Array.isArray(obj.slots)) {
+            const next = prepareBuilderFile(obj);
+            // 기존 작업은 참조로 보존해 이미지까지 다시 복사하지 않는다.
+            const previous = [slots, activeSlotIdx, widgetIdCounter, connIdCounter,
+                selectedId, selectedConnId, anchorModeWidgetId, undoStack, redoStack];
+            try {
                 slots = obj.slots;
-                activeSlotIdx = Math.min(obj.activeSlotIdx || 0, slots.length - 1);
-                widgetIdCounter = obj.widgetIdCounter || 100;
-                // v2.0b 패치: connIdCounter 복원 (없으면 기존 연결의 최대 ID + 1로 보정)
-                if (obj.connIdCounter != null) {
-                    connIdCounter = obj.connIdCounter;
-                } else {
-                    let maxId = 0;
-                    slots.forEach(s => {
-                        if (s.connections) s.connections.forEach(c => {
-                            const num = parseInt(String(c.id).replace(/^c/, ''), 10);
-                            if (!isNaN(num) && num > maxId) maxId = num;
-                        });
-                    });
-                    connIdCounter = maxId + 1;
-                }
-                // v2.0b 패치: 옛 파일의 슬롯에 라벨 필드 등 누락분 보강
-                slots.forEach(s => ensureSlotConnFields(s));
-                selectedId = null;
-                selectedConnId = null;
+                activeSlotIdx = next.idx;
+                widgetIdCounter = next.nextWidget;
+                connIdCounter = next.nextConn;
+                selectedId = selectedConnId = anchorModeWidgetId = null;
                 renderAll();
-                // 불러온 직후 히스토리 새로 시작
                 undoStack = [serializeState()];
                 redoStack = [];
                 updateUndoRedoButtons();
-                toast(`${slots.length}개 캔버스 불러옴`);
-            } else {
-                toast('잘못된 파일 형식');
+                clearTimeout(snapshotTimer);
+                snapshotTimer = null;
+            } catch (err) {
+                [slots, activeSlotIdx, widgetIdCounter, connIdCounter,
+                    selectedId, selectedConnId, anchorModeWidgetId, undoStack, redoStack] = previous;
+                renderAll();
+                updateUndoRedoButtons();
+                throw err;
             }
+            toast(slots.length + '개 캔버스 불러옴');
         } catch (err) {
             toast('불러오기 실패: ' + err.message);
         }

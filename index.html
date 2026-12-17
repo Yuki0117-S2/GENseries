@@ -3,10 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
 <title>Image Tools · Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<link media="not all and (pointer: coarse) and (max-width: 1024px)" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
 <style>
 :root {
   /* 1차 팔레트 (도구) */
@@ -408,6 +410,16 @@ footer { animation: rise 0.7s 1.05s cubic-bezier(0.16,1,0.3,1) backwards; }
   footer { flex-direction: column; align-items: flex-start; }
 }
 </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'home';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
 
@@ -514,9 +526,9 @@ footer { animation: rise 0.7s 1.05s cubic-bezier(0.16,1,0.3,1) backwards; }
       </div>
       <div class="card-title">Animated <em>GIF</em> Gen</div>
       <div class="card-title-ko">움직이는 이미지 생성기</div>
-      <div class="card-desc">여러 사진을 캔버스에 합성해 GIF 한 장으로 묶는 도구. 폰에서 바로 돌리는 경량 버전.</div>
+      <div class="card-desc">여러 사진을 캔버스에 합성해 GIF 또는 WebP로 묶는 도구. 폰에서 바로 돌리는 경량 버전.</div>
       <div class="card-foot">
-        <span>v1.0 · MOBILE</span>
+        <span>v2.0 · GIF / WebP</span>
         <span class="card-arrow">→</span>
       </div>
     </a>

@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" href="mobile.css" as="style" media="(pointer: coarse) and (max-width: 1024px)">
+<link rel="preload" href="mobile.js" as="script" media="(pointer: coarse) and (max-width: 1024px)">
   <meta name="theme-color" content="#16161c">
   <title>GIF_GEN v2.0</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -551,6 +553,16 @@
       .header h1 { font-size: 24px; }
     }
   </style>
+<script>
+if (matchMedia('(pointer: coarse) and (max-width: 1024px)').matches) {
+  const css = document.createElement('link'), ui = document.createElement('script');
+  css.rel = 'stylesheet';
+  css.href = 'mobile.css';
+  ui.src = 'mobile.js';
+  ui.dataset.tool = 'gif';
+  document.head.append(css, ui);
+}
+</script>
 </head>
 <body>
   <div class="app">
@@ -1483,13 +1495,14 @@
       const workerCode = gifencSrc + `
         const { GIFEncoder, quantize, applyPalette } = self.__gifenc;
 
+        let gif;
         self.onmessage = (e) => {
           try {
-            const { frames, width, height, transparent } = e.data;
-            const gif = GIFEncoder();
-            const total = frames.length;
-            for (let i = 0; i < total; i++) {
-              const { data, delay } = frames[i];
+            const { frames, width, height, transparent, start = 0, total = frames.length } = e.data;
+            if (start === 0) gif = GIFEncoder();
+            for (let n = 0; n < frames.length; n++) {
+              const i = start + n;
+              const { data, delay } = frames[n];
               const palette = quantize(data, 256, { format: transparent ? 'rgba4444' : 'rgb444' });
               const index = applyPalette(data, palette, transparent ? 'rgba4444' : 'rgb444');
               const opts = { palette, delay, first: i === 0 };
@@ -1500,6 +1513,10 @@
               gif.writeFrame(index, width, height, opts);
               self.postMessage({ type: 'progress', current: i + 1, total });
             }
+            if (start + frames.length < total) {
+              self.postMessage({ type: 'ready' });
+              return;
+            }
             gif.finish();
             const bytes = gif.bytes();
             self.postMessage({ type: 'done', bytes }, [bytes.buffer]);
@@ -1509,14 +1526,57 @@
         };
       `;
       const blob = new Blob([workerCode], { type: 'application/javascript' });
-      return new Worker(URL.createObjectURL(blob));
+      const url = URL.createObjectURL(blob);
+      try { return new Worker(url); }
+      finally { URL.revokeObjectURL(url); }
     }
 
     /* ===== 빌드 (GIF / WebP 공통) ===== */
     let currentBuild = null;
 
+    // 모바일은 원본 크기의 캔버스를 모두 보관하지 않고 한 프레임씩 넘긴다.
+    async function encodeMobile(overlay, isWebP, progressFill) {
+      const { canvasW: width, canvasH: height, webpQuality, bgMode } = state;
+      const images = state.images.slice();
+      const total = images.length;
+      const blobs = [];
+      const worker = isWebP ? null : createEncoderWorker();
+      let bytes;
+      try {
+        for (let i = 0; i < total; i++) {
+          const { url, duration: delay } = images[i];
+          const canvas = composeFrame(await loadImageFromUrl(url), overlay, width, height);
+          if (isWebP) {
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', webpQuality));
+            canvas.width = 0;
+            if (blob?.type !== 'image/webp') throw new Error('이 브라우저에서 WebP 저장을 지원하지 않습니다.');
+            blobs.push(blob);
+          } else {
+            const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            canvas.width = 0;
+            bytes = await new Promise((resolve, reject) => {
+              worker.onerror = e => reject(new Error(e.message || 'GIF 인코딩 실패'));
+              worker.onmessage = ({ data: msg }) => {
+                if (msg.type === 'error') reject(new Error(msg.message));
+                if (msg.type === 'done' || msg.type === 'ready') resolve(msg.bytes);
+              };
+              worker.postMessage({ frames: [{ data, delay }], start: i, total, width, height,
+                transparent: bgMode === 'transparent' }, [data.buffer]);
+            });
+          }
+          setStatus('buildStatus', '인코딩 중 ' + (i + 1) + '/' + total);
+          progressFill.style.width = (95 * (i + 1) / total) + '%';
+        }
+        if (!isWebP) return new Blob([bytes], { type: 'image/gif' });
+        if (total === 1) return blobs[0];
+        return muxAnimatedWebP(blobs, images.map(img => img.duration), width, height, 0);
+      } finally {
+        worker?.terminate();
+      }
+    }
+
     async function buildGIF() {
-      if (currentBuild) return;
+      if (currentBuild || $('#buildBtn').disabled) return;
       if (state.images.length === 0) return;
 
       const btn = $('#buildBtn');
@@ -1530,28 +1590,36 @@
 
       const t0 = performance.now();
       const isWebP = state.format === 'webp';
+      const mobile = document.body.dataset.gen === 'gif';
+      if (mobile) $('.app').inert = true;
+      const frameCount = state.images.length;
 
       try {
         // 1. 모든 프레임 합성 (메인 스레드 공통)
         setStatus('buildStatus', '프레임 합성 중...');
         const overlay = state.overlay ? await loadImageFromUrl(state.overlay.url) : null;
-        const composed = [];
-        for (let i = 0; i < state.images.length; i++) {
-          const src = await loadImageFromUrl(state.images[i].url);
-          const canvas = composeFrame(src, overlay, state.canvasW, state.canvasH);
-          composed.push({
-            canvas,
-            delay: state.images[i].duration,
-          });
-          progressFill.style.width = (((i + 1) / state.images.length) * 30) + '%';
-        }
-
-        // 2. 분기 인코딩
         let outBlob;
-        if (isWebP) {
-          outBlob = await encodeWebP(composed, progressFill);
+        if (mobile) {
+          outBlob = await encodeMobile(overlay, isWebP, progressFill);
+          if ($('#resultBox').dataset.blobUrl) URL.revokeObjectURL($('#resultBox').dataset.blobUrl);
         } else {
-          outBlob = await encodeGIF(composed, progressFill);
+          const composed = [];
+          for (let i = 0; i < state.images.length; i++) {
+            const src = await loadImageFromUrl(state.images[i].url);
+            const canvas = composeFrame(src, overlay, state.canvasW, state.canvasH);
+            composed.push({
+              canvas,
+              delay: state.images[i].duration,
+            });
+            progressFill.style.width = (((i + 1) / state.images.length) * 30) + '%';
+          }
+
+          // 2. 분기 인코딩
+          if (isWebP) {
+            outBlob = await encodeWebP(composed, progressFill);
+          } else {
+            outBlob = await encodeGIF(composed, progressFill);
+          }
         }
 
         // 3. 결과 표시
@@ -1561,7 +1629,7 @@
         const kb = (outBlob.size / 1024).toFixed(1);
         const formatLabel = isWebP ? 'WebP' : 'GIF';
         $('#resultMeta').textContent =
-          `${state.canvasW}×${state.canvasH} · ${composed.length}프레임 · ${formatLabel} · ${kb} KB · ${ms}ms`;
+          `${state.canvasW}×${state.canvasH} · ${frameCount}프레임 · ${formatLabel} · ${kb} KB · ${ms}ms`;
         $('#resultBox').classList.add('show');
         $('#resultBox').dataset.blobUrl = url;
         $('#resultBox').dataset.filename = makeFilename();
@@ -1572,6 +1640,7 @@
         setStatus('buildStatus', '오류: ' + e.message);
         if (currentBuild) { currentBuild.terminate(); currentBuild = null; }
       } finally {
+        if (mobile) $('.app').inert = false;
         btn.disabled = false;
         updateBuildButton();
         setTimeout(() => progressBar.classList.remove('show'), 1500);
